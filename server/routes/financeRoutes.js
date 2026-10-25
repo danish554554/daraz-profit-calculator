@@ -346,25 +346,33 @@ async function buildEntryFromGroup(group) {
     }
   }
 
-  const grossAmount =
-    productPrice + shippingPaidByBuyer + shippingFeeDiscount;
+  // Net carrier shipping: Carrier shipping charged minus promotional shipping discount subsidized by Daraz
+  const carrierCost = Math.abs(shippingFee);
+  const discountCoverage = Math.abs(shippingFeeDiscount);
+  const netShippingCharge = Math.max(0, Number((carrierCost - discountCoverage).toFixed(2)));
 
-  const totalFees =
+  const grossAmount = productPrice + shippingPaidByBuyer;
+
+  const totalFees = Number((
     commissionFee +
     paymentFee +
-    shippingFee +
+    netShippingCharge +
     handlingFee +
     freeShippingMaxFee +
     cofundedVoucherFee +
     coinsDiscountFee +
-    penalties;
+    penalties
+  ).toFixed(2));
 
-  const totalTaxes =
-    incomeTaxWithholding +
-    salesTaxWithholding +
-    whtAmount;
+  // Taxes: Section 236V Income Tax Withholding + Sales Tax Withholding
+  const totalTaxes = Number((incomeTaxWithholding + salesTaxWithholding).toFixed(2));
+  const totalDeductions = Number((totalFees + totalTaxes).toFixed(2));
 
-  const totalDeductions = totalFees + totalTaxes;
+  if (grossAmount > 0 && totalDeductions >= 0) {
+    netSettlement = Number((grossAmount - totalDeductions).toFixed(2));
+  } else {
+    netSettlement = Number(netSettlement.toFixed(2));
+  }
 
   const quantity = adjustmentMeta.entryType === "adjustment" ? 0 : extractQuantity(first);
 
@@ -415,11 +423,11 @@ async function buildEntryFromGroup(group) {
 
     product_price: productPrice,
     shipping_paid_by_buyer: shippingPaidByBuyer,
-    shipping_fee_discount: shippingFeeDiscount,
+    shipping_fee_discount: discountCoverage,
 
     commission_fee: commissionFee,
     payment_fee: paymentFee,
-    shipping_fee: shippingFee,
+    shipping_fee: netShippingCharge,
     handling_fee: handlingFee,
     free_shipping_max_fee: freeShippingMaxFee,
     cofunded_voucher_fee: cofundedVoucherFee,
